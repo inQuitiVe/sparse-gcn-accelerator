@@ -74,7 +74,8 @@ module FP16_multi(
     // wire & register declaration
     wire result_sig;
     wire [4:0] result_exp;
-    wire [9:0] result_manti;
+    wire [10:0] norm;             // product with its leading one
+    wire [9:0] result_manti, sub_manti;
     wire [6:0] add, add_exp;
     wire [21:0] multipli;
     wire [10:0] Num1, Num2;
@@ -122,7 +123,9 @@ module FP16_multi(
     assign is_underflow = ((add < 7'd26) | (fp1[14:0] == 15'b0) | (fp2[14:0] == 15'b0)) ? 1'b1 : 1'b0;
     assign add_exp = add - 7'd35;
     assign result_exp = (add < 7'd36) ? 5'b0 : add_exp[4:0];
-    assign result_manti = (add >= 7'd36) ? (multipli[21] == 1'b1) ? multipli[20-:10] : multipli[19-:10] : (multipli[21] == 1'b1) ? multipli[21-:10] : multipli[20-:10];
+    assign norm = (multipli[21] == 1'b1) ? multipli[21-:11] : multipli[20-:11];
+    assign sub_manti = norm[10:1] >> (7'd35 - add); // subnormal result, used when add < 36
+    assign result_manti = (add >= 7'd36) ? norm[9:0] : sub_manti;
     // result assignment of each part
     assign resultpre = is_underflow ? 16'b0 : {result_sig, result_exp, result_manti};
     assign result = is_overflow ? {result_sig, 15'b11110_1111111111} : resultpre;
