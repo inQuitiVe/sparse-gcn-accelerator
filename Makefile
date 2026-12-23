@@ -19,7 +19,7 @@ IV     := iverilog -g2005
 
 # <case>_<seed>; model/gcn_model.py describes the cases
 TESTS  ?= $(foreach s,1 2 3 4 5,wide_$(s)) $(foreach s,1 2 3,typical_$(s)) \
-          dense_1 one_per_row_1 half_rows_1 few_rows_1 only_first_1 only_last_1 full_graph_1
+          dense_1 one_per_row_1 half_rows_1 few_rows_1 only_first_1 only_last_1 full_graph_1 directed_1 all_zero_1
 TEST   ?= typical_1
 GATES  ?= few_rows_1
 

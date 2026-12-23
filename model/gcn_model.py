@@ -50,7 +50,7 @@ def fp16_mul(a, b):
     if total < 26:
         return 0
     if total < 36:
-        return sign | ((product >> (12 if top else 11)) & 0x3ff)
+        return sign | product >> ((11 if top else 10) + 36 - total)
     return sign | (total - 35) << 10 | ((product >> (11 if top else 10)) & 0x3ff)
 
 
@@ -111,6 +111,8 @@ def build_case(case, rng):
         'only_first': lambda i, k: i == 0 and k == 0,
         'only_last': lambda i, k: i == NODES - 1 and k == FEATURES - 1,
         'full_graph': lambda i, k: rng.randrange(11) == 3,
+        'directed': lambda i, k: rng.randrange(11) == 3,
+        'all_zero': lambda i, k: False,
     }[case]
     X = [[feature() if keep(i, k) else 0 for k in range(FEATURES)] for i in range(NODES)]
     W = [[weight() for _ in range(OUTPUTS)] for _ in range(FEATURES)]
@@ -118,6 +120,8 @@ def build_case(case, rng):
     for i in range(NODES):
         for j in range(i):
             A[i][j] = A[j][i] = int(case == 'full_graph' or rng.randrange(21) == 3)
+    if case == 'directed':                        # not symmetric, and nodes connected to themselves
+        A = [[int(rng.randrange(21) == 3 or i == j) for j in range(NODES)] for i in range(NODES)]
     return X, W, A
 
 
@@ -148,6 +152,8 @@ def write_case(case, seed, out):
             for k in range(FEATURES):
                 if X[i][k]:
                     words += [(0, i << 8 | k), (0, X[i][k])]
+        if case == 'all_zero':
+            words += [(0, 0), (0, 0)]             # a pass needs at least one feature
         words[-1] = (1, words[-1][1])             # i_cmd marks the last feature
     os.makedirs(out, exist_ok=True)
     with open(f'{out}/input.mem', 'w') as f:
@@ -208,9 +214,7 @@ def check_operands(out):
                 s[1] += got != model
                 exact = max(-largest, min(largest, exact))
                 scale = abs(exact) if name == 'mul' else max(abs(fa), abs(fb))
-                if scale < 2**-14:
-                    continue                      # subnormal range: only the model comparison
-                unit = 2.0 ** (math.frexp(scale)[1] - 11)
+                unit = 2.0 ** max(-24, math.frexp(scale)[1] - 11)
                 s[2] = max(s[2], abs(to_float(got) - exact) / unit)
     for name, (cases, wrong, worst) in stats.items():
         print(f'{name}: cases={cases} different_from_model={wrong} worst_error_ulp={worst:.2f}')

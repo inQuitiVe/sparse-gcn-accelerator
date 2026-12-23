@@ -30,7 +30,7 @@ module Scheduler2 (
     output                          o_done
 );
 
-    // Row i holds the neighbors of node i. The matrix is symmetric.
+    // Row i holds the neighbors of node i.
     wire [`INPUT_DATA_SIZE-1:0] adj [0:`INPUT_DATA_SIZE-1];
 `include "adjacency.vh"
 

@@ -286,7 +286,7 @@ always @(posedge clk or negedge rst) begin
         o_col_r           <= 0;
         o_buf_r           <= 0;
         o_rdy_r           <= 0;
-        o_result_r        <= 0;
+        o_result_r        <= 1;
         w_col_idx_r       <= 0;
         s1_row_ptr_buffer <= 0;
         s1_col_idx_buffer <= 0;

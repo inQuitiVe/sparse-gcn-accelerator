@@ -8,22 +8,24 @@
 | `i_req` | in | Starts a pass |
 | `i_cmd` | in | Marks the last feature of a pass |
 | `i_p15` to `i_p0` | in | Input word |
-| `o_result` | out | 0 while the design reads input or sends output, 1 otherwise |
+| `o_result` | out | 0 while the design reads input or sends output, 1 otherwise and during reset |
 | `o_rdy` | out | 1 while the design sends output |
 | `o_p15` to `o_p0` | out | Output word |
 
 ## One pass
 
-A pass computes output columns `c` and `c+1`, with `c` = 0, 2, 4, 6.
+A pass computes output columns `c` and `c+1`, with `c` = 0, 2, 4, 6. `c` has to be even.
 
 | Words | Content |
 |---|---|
 | 1 | `c` |
 | 32 | Weights of column `c`, feature 0 first |
 | 32 | Weights of column `c+1` |
-| 2 per non-zero feature | `{row[7:0], column[7:0]}`, then the FP16 value. Rows in ascending order |
+| 2 per non-zero feature | `{row[7:0], column[7:0]}`, then the FP16 value. The features of a row follow each other directly |
 
-The host drives a word after the rising clock edge and moves to the next one when `o_result` is 0 at the falling edge, as `tb/tb_gcn.v` does. `i_cmd` is 1 together with the last value.
+The host drives a word after the rising clock edge and moves to the next one when `o_result` is 0 at the falling edge, as `tb/tb_gcn.v` does. `c` has to be on the port in the cycle after `i_req`. The design has no input-valid signal, so the host cannot pause. `i_cmd` is 1 together with the last value.
+
+A pass needs at least one feature. If `X` is all zero, the host sends one feature with the value 0.
 
 The output is one word `{c+1, c}`, then 100 values of column `c` and 100 values of column `c+1`, one per cycle, while `o_rdy` is 1.
 
@@ -49,14 +51,14 @@ for both columns. The add-only PE is combinational, so the output buffer is read
 
 ## FP16 arithmetic
 
-Results that are too large become the largest finite value (65,504) instead of infinity. Infinity and NaN are not supported as inputs. Subnormal numbers are supported.
+A result that is too large becomes the largest finite value (65,504) instead of infinity. Infinity and NaN are not supported as inputs. Subnormal numbers are supported.
 
 | Unit | Rounding | Largest error in 200,000 random cases |
 |---|---|---|
 | `FP16_multi` | Extra bits are dropped | 1.00 unit in the last place of the result |
 | `FP16_add` | The smaller operand is rounded before the addition, the sum again after a carry | 1.72 units in the last place of the larger operand |
 
-`make fp16` measures these errors for results (multiplier) or operands (adder) of at least 2^-14. Below that, the units are only compared with the model.
+Below 2^-14, one unit in the last place is 2^-24. `make fp16` measures the errors against exact arithmetic.
 
 ## Test cases
 
@@ -72,5 +74,7 @@ Results that are too large become the largest finite value (65,504) instead of i
 | `few_rows` | Five rows with features |
 | `only_first`, `only_last` | A single feature, at the first or the last position |
 | `full_graph` | 9% non-zero, all nodes connected |
+| `directed` | 9% non-zero, `A` is not symmetric and has ones on the diagonal |
+| `all_zero` | A single feature with the value 0 |
 
 Two nodes are connected with a probability of 1 in 21, except in `full_graph`.
