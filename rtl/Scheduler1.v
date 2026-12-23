@@ -50,7 +50,6 @@ reg [`DATA_BITS-1:0]        pe2_weight_w, pe2_weight_r;
 reg [`DATA_BITS-1:0]        result_1_w, result_1_r;
 reg [`DATA_BITS-1:0]        result_2_w, result_2_r;
 reg                         pe1_ctrl_r, pe1_ctrl_w, pe2_ctrl_r, pe2_ctrl_w;
-reg [`DATA_BITS-1:0]        i_data_w, i_data_r;
 reg [`INPUT_ROW_BITS-1:0]   row_ptr_r, row_ptr_w, o_row_ptr_buffer;
 reg [`OUTPUT_ROW_BITS-1:0]  o_row_idx_r, o_row_idx_w;
 reg o_valid_w, o_valid_r;
@@ -80,13 +79,13 @@ assign o_w_switch = w_switch_r;
 
 
 
-integer i;
+integer i, j; // i in combinational, j in sequential logic
 always@(*) begin // switch weight column
     w_switch_w = (i_switch_r) ? 1'b1 : w_switch_r; // i_done switch weight column
     w_col_idx_1_w = w_col_idx_1_r;
     w_col_idx_2_w = w_col_idx_2_r;
     w_row_cnt_w = w_row_cnt_r;
-    for (i=1;i<`WEIGHT_ROW_SIZE;i=i+1) begin
+    for (i=0;i<`WEIGHT_ROW_SIZE;i=i+1) begin
         w_data_1_w[i] = w_data_1_r[i];
         w_data_2_w[i] = w_data_2_r[i];
     end
@@ -107,7 +106,7 @@ always@(*) begin // switch weight column
             end
             if (w_row_cnt_r == `WEIGHT_ROW_SIZE-1) begin
                 w_switch_w = 1'b0;
-                w_row_cnt_w = 5'd0;
+                w_row_cnt_w = 7'd0;
             end
         end
     end
@@ -165,7 +164,6 @@ always@(posedge clk or negedge rst) begin
         result_2_r   <= 0;
         pe1_ctrl_r   <= 1;
         pe2_ctrl_r   <= 1;
-        i_data_r     <= 0;
         row_ptr_r    <= 0;
         o_row_idx_r  <= 0;
         o_valid_r    <= 0;
@@ -176,9 +174,9 @@ always@(posedge clk or negedge rst) begin
         o_row_ptr_buffer <= 0;
         i_done_r    <= 0;
         i_switch_r    <= 0;
-        for (i=0;i<`WEIGHT_ROW_SIZE;i=i+1) begin
-            w_data_1_r[i] <= 0;
-            w_data_2_r[i] <= 0;
+        for (j=0;j<`WEIGHT_ROW_SIZE;j=j+1) begin
+            w_data_1_r[j] <= 0;
+            w_data_2_r[j] <= 0;
         end
     end
     else begin
@@ -190,7 +188,6 @@ always@(posedge clk or negedge rst) begin
         result_2_r   <= result_2_w;
         pe1_ctrl_r   <= pe1_ctrl_w;
         pe2_ctrl_r   <= pe2_ctrl_w;
-        i_data_r     <= i_data_w;
         row_ptr_r    <= row_ptr_w;
         o_row_idx_r  <= o_row_idx_w;
         o_valid_r    <= o_valid_w;
@@ -201,9 +198,9 @@ always@(posedge clk or negedge rst) begin
         o_row_ptr_buffer <= row_ptr_r;
         i_done_r       <=  i_done;
         i_switch_r     <=  i_switch;
-        for (i=0;i<`WEIGHT_ROW_SIZE;i=i+1) begin
-            w_data_1_r[i] <= w_data_1_w[i];
-            w_data_2_r[i] <= w_data_2_w[i];
+        for (j=0;j<`WEIGHT_ROW_SIZE;j=j+1) begin
+            w_data_1_r[j] <= w_data_1_w[j];
+            w_data_2_r[j] <= w_data_2_w[j];
         end
     end
 end

@@ -55,8 +55,6 @@ module PE (
 endmodule
 
 module PE2 (
-    input clk,
-    input rst,  
     input [15:0] i_wgt,
     input        i_ipt,
     input [15:0] i_psum,
@@ -76,10 +74,9 @@ module FP16_multi(
     // wire & register declaration
     wire result_sig;
     wire [4:0] result_exp;
-    wire [9:0] result_manti, result_mantipre;
-    wire [6:0] add;
+    wire [9:0] result_manti;
+    wire [6:0] add, add_exp;
     wire [21:0] multipli;
-    wire [10:0] shiftnum1, shiftnum2;
     wire [10:0] Num1, Num2;
     wire [3:0]  LD1, LD2;
     wire [3:0]  shiftex1, shiftex2;
@@ -109,10 +106,8 @@ module FP16_multi(
                   (fp2[1] == 1'b0) ?
                   (fp2[0] == 1'b0) ? 4'd11 : 4'd10 : 4'd9 : 4'd8 : 4'd7 : 4'd6 : 4'd5 : 4'd4 : 4'd3 : 4'd2 : 4'd1;
 
-    assign Num1 = (fp1[14:10] == 5'b0) ? (fp1 << LD1) : {1'b1, fp1[9:0]};
-    // assign Num1 = {1'b1, shiftnum1};
-    assign Num2 = (fp2[14:10] == 5'b0) ? (fp2 << LD2) : {1'b1, fp2[9:0]};
-    // assign Num2 = {1'b1, shiftnum2};
+    assign Num1 = (fp1[14:10] == 5'b0) ? ({1'b0, fp1[9:0]} << LD1) : {1'b1, fp1[9:0]};
+    assign Num2 = (fp2[14:10] == 5'b0) ? ({1'b0, fp2[9:0]} << LD2) : {1'b1, fp2[9:0]};
     assign multipli = Num1 * Num2;
 
     // result assignment of each part
@@ -125,9 +120,9 @@ module FP16_multi(
 
     assign is_overflow = (add > 7'd65) ? 1'b1 : 1'b0;
     assign is_underflow = ((add < 7'd26) | (fp1[14:0] == 15'b0) | (fp2[14:0] == 15'b0)) ? 1'b1 : 1'b0;
-    assign result_exp = (add < 7'd36) ? 5'b0 : (add - 7'd35);
+    assign add_exp = add - 7'd35;
+    assign result_exp = (add < 7'd36) ? 5'b0 : add_exp[4:0];
     assign result_manti = (add >= 7'd36) ? (multipli[21] == 1'b1) ? multipli[20-:10] : multipli[19-:10] : (multipli[21] == 1'b1) ? multipli[21-:10] : multipli[20-:10];
-    //assign result_manti = (add >= 7'd36) ? result_mantipre : result_mantipre >> 7'd36 - add;
     // result assignment of each part
     assign resultpre = is_underflow ? 16'b0 : {result_sig, result_exp, result_manti};
     assign result = is_overflow ? {result_sig, 15'b11110_1111111111} : resultpre;
@@ -146,15 +141,19 @@ module FP16_add (
     reg [ 4:0] big_exp, small_exp;
     reg [10:0] big_manti_recover, small_manti_recover; 
     reg [10:0] small_manti_shift; 
+    reg [10:0] round_shift;
+    reg [ 2:0] round_bits;
     reg [11:0] result_initial, result_shift; 
     reg [ 9:0] result_manti; 
     reg [ 4:0] result_exp; 
-    reg [ 4:0] exp_diff, exp_diffminus1, exp_diffminus2;
+    reg [ 4:0] exp_diff;
     reg [ 4:0] LOP;
     reg [4:0] exp1, exp2;
 
     always @(*) begin
-        
+        LOP = 5'd0;
+        result_shift = 12'b0;
+
         // compare two number to find bigger absolute value
         if(num2[14:0] > num1[14:0]) begin
             bigNum = num2;
@@ -177,8 +176,10 @@ module FP16_add (
         exp1 = (big_exp == 5'b0) ? 5'b1 : big_exp;
         exp2 = (small_exp == 5'b0) ? 5'b1 : small_exp;
         exp_diff = exp1 - exp2 ;
-        // exp_diffminus1 = exp_diff - 1'd1;
-        // exp_diffminus2 = exp_diff - 2'd2;
+        // Bits exp_diff .. exp_diff-2 of the smaller fraction. A shift reads zeros above bit 10,
+        // where a part-select would read x and make simulation differ from the gates.
+        round_shift = small_manti_recover >> (exp_diff - 5'd2);
+        round_bits = round_shift[2:0]; // used when exp_diff >= 2
         if (exp_diff == 5'b0) begin
             small_manti_shift = small_manti_recover;
         end
@@ -191,7 +192,7 @@ module FP16_add (
             end
         end
         else begin
-            if ((small_manti_recover[exp_diff -: 3] == 3'b111) || (small_manti_recover[exp_diff -: 3] == 3'b110) || (small_manti_recover[exp_diff -: 3] == 3'b011) ) begin
+            if ((round_bits == 3'b111) || (round_bits == 3'b110) || (round_bits == 3'b011)) begin
 				small_manti_shift = (small_manti_recover >> exp_diff) + 1;
             end
 				else begin
@@ -232,18 +233,18 @@ module FP16_add (
         else begin
             result_initial = big_manti_recover - small_manti_shift;
 
-            casex(result_initial)
-                12'b1xxxxxxxxxx: LOP = 5'd0;
-                12'b01xxxxxxxxx: LOP = 5'd1;
-                12'b001xxxxxxxx: LOP = 5'd2;
-                12'b0001xxxxxxx: LOP = 5'd3;
-                12'b00001xxxxxx: LOP = 5'd4;
-                12'b000001xxxxx: LOP = 5'd5;
-                12'b0000001xxxx: LOP = 5'd6;
-                12'b00000001xxx: LOP = 5'd7;
-                12'b000000001xx: LOP = 5'd8;
-                12'b0000000001x: LOP = 5'd9;
-                12'b00000000001: LOP = 5'd10;
+            casez(result_initial)
+                12'b01??????????: LOP = 5'd0;
+                12'b001?????????: LOP = 5'd1;
+                12'b0001????????: LOP = 5'd2;
+                12'b00001???????: LOP = 5'd3;
+                12'b000001??????: LOP = 5'd4;
+                12'b0000001?????: LOP = 5'd5;
+                12'b00000001????: LOP = 5'd6;
+                12'b000000001???: LOP = 5'd7;
+                12'b0000000001??: LOP = 5'd8;
+                12'b00000000001?: LOP = 5'd9;
+                12'b000000000001: LOP = 5'd10;
                 default: LOP = 5'd11;
             endcase
 
@@ -252,15 +253,11 @@ module FP16_add (
                 result_shift = 12'b0;
                 result_sig = 1'b0;
             end
-            else if(big_exp < LOP) begin
+            else if(big_exp <= LOP) begin
+                // The result is subnormal. Exponent 0 has the weight of exponent 1.
                 result_exp = 5'b0;
                 result_sig = big_sig;
-                result_shift = result_initial << big_exp;
-            end
-            else if(big_exp == LOP)begin
-                result_sig = big_sig;
-                result_exp = 5'b0;
-                result_shift = result_initial << (big_exp-1);
+                result_shift = result_initial << (exp1 - 5'b1);
             end
             else begin
                 result_exp = big_exp - LOP;
