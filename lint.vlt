@@ -1,0 +1,9 @@
+`verilator_config
+// Both columns share one row index, and Top.v does not need to know when Scheduler1 loads weights.
+lint_off -rule UNUSEDSIGNAL -file "*/Top.v" -match "*s1_row_idx_2*"
+lint_off -rule UNUSEDSIGNAL -file "*/Top.v" -match "*s1_w_switch*"
+// Upper bits of an exponent known to be in range, low product bits, and shifted-out bits.
+lint_off -rule UNUSEDSIGNAL -file "*/PE.v" -match "*add_exp*"
+lint_off -rule UNUSEDSIGNAL -file "*/PE.v" -match "*multipli*"
+lint_off -rule UNUSEDSIGNAL -file "*/PE.v" -match "*result_shift*"
+lint_off -rule UNUSEDSIGNAL -file "*/PE.v" -match "*round_shift*"
