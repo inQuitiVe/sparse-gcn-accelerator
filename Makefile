@@ -49,8 +49,9 @@ fp16:
 	@cd $(B)/fp16 && vvp -n sim.vvp > /dev/null
 	@$(PYTHON) $(MODEL) fpcheck --out $(B)/fp16
 
+# Verilator 5.020 (Ubuntu 24.04) unrolls loops up to 64 steps by default; the buffers have 100.
 lint:
-	verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-WIDTHEXPAND -Irtl --top-module GCN lint.vlt $(RTL)
+	verilator --lint-only -Wall --unroll-count 128 -Wno-DECLFILENAME -Wno-WIDTHEXPAND -Irtl --top-module GCN lint.vlt $(RTL)
 
 synth: | $(B)
 	yosys -q -l $(B)/synth.log -p "read_verilog -Irtl $(RTL); hierarchy -check -top GCN; proc; \
