@@ -60,6 +60,15 @@ A result that is too large becomes the largest finite value (65,504) instead of 
 
 Below 2^-14, one unit in the last place is 2^-24. `make fp16` measures the errors against exact arithmetic.
 
+## Errors the first tests could not show
+
+| Error | Effect | Why the tests missed it |
+|---|---|---|
+| Multiplier: products below 2<sup>-14</sup> always shifted by one bit | Up to 512 times too large, 24,380 of 200,000 random products | The Python model used the same formula |
+| Adder: differences below 2<sup>-14</sup> shifted by one bit too many | Result twice too large, 638 of 200,000 random additions | The Python model used the same formula |
+| Adder: reads a bit that does not exist when the exponents differ by 11 | Simulation and synthesized gates disagree, 1,961 of 200,000 | There was no gate-level simulation |
+| Expected answers: the integer 1 in `A` read as an FP16 number | The bits `0…01` mean 2<sup>-24</sup> in FP16, so a correct design would fail | Stage 2 never produced an output to compare |
+
 ## Test cases
 
 `model/gcn_model.py` writes the input words, the expected output and the adjacency matrix of a case. The expected output uses the same arithmetic and the same order of additions as the hardware, so the comparison is exact.
