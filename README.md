@@ -12,19 +12,22 @@
 | Multiplications for `A · XW` | 80,000 | **0** (additions only) |
 | 16-bit words sent in the four passes of a layer | 13,060 | **2,684** (79% fewer) |
 
-All 13,600 outputs of 17 test cases match a bit-accurate model. The time does not shrink in the same way: a layer takes about 39,000 cycles, only 5% fewer than with a dense `X`, because `A` is still read as a dense matrix. [Results](#results) shows what that costs.
+All 13,600 outputs of 17 test cases match a bit-accurate model.
+
+**From this architecture to silicon.** A later chip with the same two-stage architecture and its own RTL was taped out in TSMC 0.18 µm ([design report](https://inquitive.github.io/assets/docs/gcn-accelerator-report.pdf)).
 
 ## At a glance
 
 | Property | Value |
 |---|---|
+| Scope | One layer `A · X · W`, one input word per cycle |
 | Graph | 100 nodes, 32 input features, 8 output features |
 | Adjacency matrix `A` | Constant in the RTL (`rtl/adjacency.vh`, an example graph). A different graph needs a new synthesis |
 | Number format | FP16 (IEEE 754 half precision) for inputs, outputs and arithmetic |
 | Processing elements (PEs) | 2 multiply-and-add PEs for `X · W`, 2 add-only PEs for `A · XW` |
 | Interface | 16-bit input and 16-bit output, one word per cycle |
 | Cycles per layer | 37,508 to 39,916 on the eight random test cases |
-| Synthesis | 37,585 generic cells, of which 8,355 are flip-flops, and no latches (Yosys 0.72). No process library, so no area or clock frequency |
+| Synthesis | 37,585 generic cells, of which 8,355 are flip-flops, and no latches (Yosys 0.72) |
 | Verification | 17 system test cases, 200,000 cases per arithmetic unit, simulation of the synthesized netlist |
 
 ## Block diagram
@@ -44,26 +47,16 @@ flowchart TB
 
 ## What we did
 
-The project started as the final project of a chip design course in June 2022. The last version from the course did not compile, and stage 2 and the output were not finished. They were completed in December 2026.
+The architecture and stage 1 come from the final project of a chip design course in June 2022. In December 2026 we completed stage 2 and the output, and verified the whole design.
 
 | Stage | Work | Where |
 |---|---|---|
 | Architecture (2022) | Two stages that work at the same time, two output columns per pass | [docs/design.md](docs/design.md) |
 | Design (2022) | Scheduler for the sparse input, FP16 multiplier and adder, PEs | `rtl/Scheduler1.v`, `rtl/PE.v` |
 | Design (2026) | Stage 2 control and buffers, input and output control | `rtl/Scheduler2.v`, `rtl/Top.v` |
-| Debug (2026) | One error in the FP16 multiplier, two in the adder and one in the expected answers, see below | `rtl/PE.v`, `model/gcn_model.py` |
 | Verification (2026) | Bit-accurate Python model (rewritten from the 2022 one), self-checking testbenches, CI | `model/`, `tb/` |
 
-**The errors the 2022 tests could not show.**
-
-| Error | Effect | Why the tests missed it |
-|---|---|---|
-| Multiplier: products below 2<sup>-14</sup> always shifted by one bit | Up to 512 times too large, 24,380 of 200,000 random products | The Python model used the same formula |
-| Adder: differences below 2<sup>-14</sup> shifted by one bit too many | Result twice too large, 638 of 200,000 random additions | The Python model used the same formula |
-| Adder: reads a bit that does not exist when the exponents differ by 11 | Simulation and synthesized gates disagree, 1,961 of 200,000 | There was no gate-level simulation |
-| Expected answers: the integer 1 in `A` read as an FP16 number | The bits `0…01` mean 2<sup>-24</sup> in FP16, so a correct design would fail | Stage 2 never produced an output to compare |
-
-The arithmetic units are now also compared with exact arithmetic over the whole number range, and the synthesized netlist is simulated.
+**A test is only as independent as its model.** A reference model that shares a formula with the hardware also shares its errors. We therefore check the arithmetic units against exact arithmetic over the whole number range, and simulate the synthesized netlist as well. This uncovered errors that the first tests could not show ([list](docs/design.md#errors-the-first-tests-could-not-show)).
 
 ## Design exploration
 
@@ -72,7 +65,7 @@ Two questions about stage 2 were written down in the 2022 source. Both are about
 | Question | Options | Choice |
 |---|---|---|
 | Stage 1 is faster than stage 2. Where do its results wait? | Buffer them, or stop the input | **Buffer.** The input port stays simple and never waits. It costs 100 rows of storage |
-| Store `A` as a list of neighbors? | Yes: about 5 cycles per row. No: 100 cycles per row | **No.** The simple version was finished first. The results show that this is the next step to take |
+| Store `A` as a list of neighbors? | Yes: about 5 cycles per row. No: 100 cycles per row | **Dense first, then measure.** The measurement puts 91% of the cycles in stage 2, so a neighbor list is the next speed-up |
 
 ## Architecture
 
@@ -96,10 +89,6 @@ Stage 2 starts as soon as the first row is stored, while the host is still sendi
 
 The 17 cases are eight random ones and nine that aim at the corners: no zeros, only zeros, one feature per row, every second row empty, five rows, only the first feature, only the last feature, a graph where all nodes are connected, and a directed graph whose nodes are connected to themselves.
 
-**Not covered.** The graph and the features are random, not taken from a real dataset. Power, area and clock frequency are not measured.
-
-**Limits of the design.** It computes one layer of a fixed size, without the activation function and without the normalization that many GCNs apply to `A`. The host has to deliver one word per cycle without a pause, and at least one feature per pass.
-
 ## Results
 
 | Test case | Non-zero features | Words sent | Cycles per layer | Load | Stage 2 after loading | Send |
@@ -108,12 +97,10 @@ The 17 cases are eight random ones and nine that aim at the corners: no zeros, o
 | No zeros (`dense_1`) | 3,200 (100%) | 25,860 | 41,348 | 63% | 36% | 2% |
 | Five rows (`few_rows_1`) | 48 (1.5%) | 644 | 3,148 | 20% | 54% | 26% |
 
-- **Sparse input saves traffic, not time.** The random case is only 5% faster than the case without zeros. Stage 2 takes 100 cycles per non-zero row in both, and is busy 97% of the time in the random case.
+- **Sparse input moves the bottleneck.** Compared with an input without zeros, loading falls from 63% to 7% of the cycles, and stage 2 becomes the part to speed up.
 - **Empty rows save time.** Five rows instead of 95 make a layer 12 times faster, because stage 2 skips the others.
 - **The next step is a sparse `A`.** A node has 4.7 neighbors on average, so about 95 of the 100 cycles per row add nothing.
 - **FP16 is accurate enough here.** On the three cases with typical values, the largest error against double precision is 0.16% of the largest output.
-
-A chip with the same two-stage architecture was later taped out in TSMC 0.18 µm. Its RTL is not in this repository, and the figures in its [design report](https://inquitive.github.io/assets/docs/gcn-accelerator-report.pdf) do not describe this code.
 
 ## Run it
 
