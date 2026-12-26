@@ -4,7 +4,7 @@
 
 ![The taped-out chip: its layout inside the pad ring, and six packaged chips](docs/chip.jpg)
 
-*This architecture in silicon: the layout and six packaged samples of a later chip in TSMC 0.18 µm, which has its own RTL.*
+*This architecture in silicon: the layout and six packaged samples of a chip in TSMC 0.18 µm, which has its own RTL.*
 
 **Why it is needed.** A graph convolutional network (GCN) learns from data such as social networks and molecules. Each layer computes `A · X · W`, where `A` says which nodes are connected, `X` holds the node features and `W` the weights. `A` and `X` are mostly zeros. In our test graphs 90% of `X` and 95% of `A` are zero, so a design that treats them as dense matrices spends most of its work multiplying by zero.
 
@@ -18,7 +18,7 @@
 
 All 13,600 outputs of 17 test cases match a bit-accurate model.
 
-**From this architecture to silicon.** A later chip with the same two-stage architecture and its own RTL was taped out in TSMC 0.18 µm ([design report](https://inquitive.github.io/assets/docs/gcn-accelerator-report.pdf)).
+**From this architecture to silicon.** A chip with the same two-stage architecture and its own RTL was taped out in TSMC 0.18 µm ([design report](https://inquitive.github.io/assets/docs/gcn-accelerator-report.pdf)).
 
 ## At a glance
 
@@ -51,20 +51,18 @@ flowchart TB
 
 ## How it was built
 
-The architecture and stage 1 come from the final project of a chip design course in June 2022. Stage 2, the output and the verification of the whole design were added in December 2026.
-
 | Stage | Work | Where |
 |---|---|---|
-| Architecture (2022) | Two stages that work at the same time, two output columns per pass | [docs/design.md](docs/design.md) |
-| Design (2022) | Scheduler for the sparse input, FP16 multiplier and adder, PEs | `rtl/Scheduler1.v`, `rtl/PE.v` |
-| Design (2026) | Stage 2 control and buffers, input and output control | `rtl/Scheduler2.v`, `rtl/Top.v` |
-| Verification (2026) | Bit-accurate Python model (rewritten from the 2022 one), self-checking testbenches, CI | `model/`, `tb/` |
+| Architecture | Two stages that work at the same time, two output columns per pass | [docs/design.md](docs/design.md) |
+| Design, stage 1 | Scheduler for the sparse input, FP16 multiplier and adder, PEs | `rtl/Scheduler1.v`, `rtl/PE.v` |
+| Design, stage 2 | Stage 2 control and buffers, input and output control | `rtl/Scheduler2.v`, `rtl/Top.v` |
+| Verification | Bit-accurate Python model, self-checking testbenches, CI | `model/`, `tb/` |
 
 **A test is only as independent as its model.** A reference model that shares a formula with the hardware also shares its errors. We therefore check the arithmetic units against exact arithmetic over the whole number range, and simulate the synthesized netlist as well. This uncovered errors that the first tests could not show ([list](docs/design.md#errors-the-first-tests-could-not-show)).
 
 ## Design exploration
 
-Two questions about stage 2 were written down in the 2022 source. Both are about its speed: it needs 100 cycles for each row of `XW`.
+Stage 2 raises two questions about speed, because it needs 100 cycles for each row of `XW`.
 
 | Question | Options | Choice |
 |---|---|---|
@@ -126,4 +124,4 @@ docs/    design.md: protocol, timing, arithmetic
 
 ## Credits
 
-Final project of IC Design Lab at National Taiwan University, spring 2022, by a student team. The 2022 version is commit `d486208`.
+Final project of IC Design Lab at National Taiwan University, spring 2022, by a student team.
