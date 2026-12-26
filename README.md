@@ -2,9 +2,13 @@
 
 [![CI](https://github.com/inQuitiVe/sparse-gcn-accelerator/actions/workflows/ci.yml/badge.svg)](https://github.com/inQuitiVe/sparse-gcn-accelerator/actions/workflows/ci.yml)
 
+![The taped-out chip: its layout inside the pad ring, and six packaged chips](docs/chip.jpg)
+
+*This architecture in silicon: the layout and six packaged samples of a later chip in TSMC 0.18 µm, which has its own RTL.*
+
 **Why it is needed.** A graph convolutional network (GCN) learns from data such as social networks and molecules. Each layer computes `A · X · W`, where `A` says which nodes are connected, `X` holds the node features and `W` the weights. `A` and `X` are mostly zeros. In our test graphs 90% of `X` and 95% of `A` are zero, so a design that treats them as dense matrices spends most of its work multiplying by zero.
 
-**What we built.** An accelerator in Verilog that receives only the non-zero features and needs no multiplier for `A`, because its entries are 0 or 1. For one layer of a 100-node graph:
+**What it does.** This Verilog design receives only the non-zero features and needs no multiplier for `A`, because its entries are 0 or 1. For one layer of a 100-node graph:
 
 | | Dense matrices | This design |
 |---|---|---|
@@ -45,9 +49,9 @@ flowchart TB
     S2 --> OUT["16-bit output: two columns of A · X · W"]
 ```
 
-## What we did
+## How it was built
 
-The architecture and stage 1 come from the final project of a chip design course in June 2022. In December 2026 we completed stage 2 and the output, and verified the whole design.
+The architecture and stage 1 come from the final project of a chip design course in June 2022. Stage 2, the output and the verification of the whole design were added in December 2026.
 
 | Stage | Work | Where |
 |---|---|---|
